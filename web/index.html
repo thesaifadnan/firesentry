@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#13232A">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="FireSentry">
+<title>FireSentry</title>
+<link rel="manifest" href="/static/manifest.json">
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="booting">
+
+<!-- Loading screen: each line ticks when that part of the rover really answers -->
+<div class="boot" id="boot" role="status" aria-live="polite">
+  <div class="boot-inner">
+    <svg class="boot-rover" viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="54" class="ring"/>
+      <circle cx="60" cy="60" r="36" class="ring faint"/>
+      <path class="sweep" d="M60 60 L60 6 A54 54 0 0 1 106.8 33 Z"/>
+      <rect x="45" y="40" width="30" height="40" rx="7" class="body"/>
+      <rect x="39" y="44" width="6" height="12" rx="2" class="wheel"/><rect x="75" y="44" width="6" height="12" rx="2" class="wheel"/>
+      <rect x="39" y="64" width="6" height="12" rx="2" class="wheel"/><rect x="75" y="64" width="6" height="12" rx="2" class="wheel"/>
+      <rect x="54" y="35" width="12" height="6" rx="2" class="cam"/>
+    </svg>
+    <p class="boot-title">Connecting to FireSentry</p>
+    <ol class="boot-steps">
+      <li data-step="link">Rover</li>
+      <li data-step="arduino">Motor controller</li>
+      <li data-step="camera">Camera</li>
+      <li data-step="model">Fire detection</li>
+    </ol>
+    <button class="boot-skip" id="bootSkip" hidden>Open the dashboard anyway</button>
+  </div>
+</div>
+
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true">
+      <rect x="2" y="2" width="60" height="60" rx="14" fill="#1B2E36" stroke="#2B444F"/>
+      <path d="M32 13c4 12 15 18 15 31a15 15 0 0 1-30 0c0-8 4-13 8-17 1 6 3 9 6 10-2-10 0-17 1-24z" fill="#F0A532"/>
+      <path d="M32 37c2 5 7 7 7 13a7 7 0 0 1-14 0c0-4 2-7 4-9 0 3 2 4 3 5-1-4 0-7 0-9z" fill="#13232A"/>
+    </svg>
+    <span>FireSentry</span>
+  </div>
+
+  <div class="status lvl0" id="status">
+    <span class="status-dot" aria-hidden="true"></span>
+    <div class="status-text">
+      <strong id="headline">All clear</strong>
+      <span id="reasons">Waiting for the rover</span>
+    </div>
+    <button class="btn btn-quiet" id="ackBtn" hidden>Acknowledge</button>
+  </div>
+
+  <div class="top-actions">
+    <span class="link" id="link" title="Connection to the rover"><i></i><span id="linkText">Connecting</span></span>
+    <div class="seg" role="radiogroup" aria-label="Driving mode">
+      <button role="radio" data-mode="manual" aria-checked="true">Manual</button>
+      <button role="radio" data-mode="auto" aria-checked="false">Patrol</button>
+    </div>
+    <button class="estop" id="estopBtn">Emergency stop</button>
+    <a class="btn btn-quiet app-link" id="appLink" href="/app" download="FireSentry.apk" title="Download the FireSentry Android app"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Android app</span></a>
+    <form method="post" action="/logout" class="signout"><button class="btn btn-quiet" title="Sign out">Sign out</button></form>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- Camera -->
+  <section class="stage" aria-label="Live camera">
+    <div class="viewport" id="viewport">
+      <canvas id="video" aria-label="Live camera feed with detections"></canvas>
+      <div class="vp-msg" id="vpMsg">Waiting for video</div>
+      <div class="hud hud-tl"><span class="live" id="liveDot"></span><span id="vidInfo">Live</span></div>
+      <div class="hud hud-tr">
+        <div class="seg seg-sm" role="radiogroup" aria-label="Video quality">
+          <button role="radio" data-profile="sd">SD</button>
+          <button role="radio" data-profile="hd">HD</button>
+          <button role="radio" data-profile="full">720p</button>
+        </div>
+        <button class="icon-btn" id="fsBtn" title="Full screen" aria-label="Full screen">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="hud hud-bl" id="vidStats">-- fps</div>
+      <div class="hud hud-br" id="detInfo" hidden></div>
+    </div>
+  </section>
+
+  <!-- Drive -->
+  <section class="card drive" aria-labelledby="driveTitle">
+    <div class="card-head">
+      <h2 id="driveTitle">Drive</h2>
+      <span class="hint" id="driveHint">Hold a button, or use W A S D</span>
+    </div>
+    <div class="pad" id="pad">
+      <button class="dir up" data-cmd="F" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+      <button class="dir left" data-cmd="L" aria-label="Turn left"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <button class="dir stop" id="stopBtn" aria-label="Stop"><span></span></button>
+      <button class="dir right" data-cmd="R" aria-label="Turn right"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="dir down" data-cmd="B" aria-label="Reverse"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+    </div>
+    <p class="drive-msg" id="driveMsg" aria-live="polite">Stopped</p>
+  </section>
+
+  <!-- Proximity -->
+  <section class="card prox" aria-labelledby="proxTitle">
+    <div class="card-head"><h2 id="proxTitle">Surroundings</h2><span class="hint" id="navMode">Manual</span></div>
+    <div class="prox-body">
+      <div class="prox-read front"><b id="frontVal">--</b><span>Front</span></div>
+      <svg class="rover" viewBox="0 0 160 220" aria-hidden="true">
+        <g class="arcs front" id="arcFront">
+          <path d="M40 58 Q80 40 120 58"/><path d="M32 46 Q80 24 128 46"/><path d="M24 34 Q80 8 136 34"/>
+        </g>
+        <rect x="50" y="66" width="60" height="88" rx="12" class="hull"/>
+        <rect x="40" y="74" width="10" height="26" rx="3" class="tyre"/><rect x="110" y="74" width="10" height="26" rx="3" class="tyre"/>
+        <rect x="40" y="120" width="10" height="26" rx="3" class="tyre"/><rect x="110" y="120" width="10" height="26" rx="3" class="tyre"/>
+        <rect x="70" y="60" width="20" height="9" rx="2" class="lens"/>
+        <path class="heading" id="heading" d="M80 96 l0 24"/>
+        <g class="arcs rear" id="arcRear">
+          <path d="M40 162 Q80 180 120 162"/><path d="M32 174 Q80 196 128 174"/><path d="M24 186 Q80 212 136 186"/>
+        </g>
+      </svg>
+      <div class="prox-read rear"><b id="rearVal">--</b><span>Rear</span></div>
+    </div>
+    <p class="prox-note" id="proxNote">The motor controller stops forward or reverse when something is too close.</p>
+  </section>
+
+  <!-- Smoke sensor -->
+  <section class="card gas" aria-labelledby="gasTitle">
+    <div class="card-head"><h2 id="gasTitle">Smoke sensor</h2><span class="hint" id="gasState">MQ-2</span></div>
+    <div class="metric"><b id="gasVal">--</b><span id="gasDelta">&nbsp;</span></div>
+    <canvas id="gasChart" height="90" aria-label="Smoke sensor reading over the last minutes"></canvas>
+    <p class="sub" id="gasInfo">Warming up</p>
+  </section>
+
+  <!-- Patrol -->
+  <section class="card nav" aria-labelledby="navTitle">
+    <div class="card-head"><h2 id="navTitle">Patrol</h2><span class="hint" id="navAlert"></span></div>
+    <p class="nav-state" id="navState">Manual control</p>
+    <p class="sub" id="navDetail">&nbsp;</p>
+    <ol class="timeline" id="timeline"></ol>
+  </section>
+
+  <!-- System -->
+  <section class="card sys" aria-labelledby="sysTitle">
+    <div class="card-head"><h2 id="sysTitle">Rover health</h2><span class="hint" id="uptime">--</span></div>
+    <dl class="stats">
+      <div><dt>Processor</dt><dd id="cpu">--</dd></div>
+      <div><dt>Temperature</dt><dd id="temp">--</dd></div>
+      <div><dt>Memory</dt><dd id="ram">--</dd></div>
+      <div><dt>Detection</dt><dd id="infer">--</dd></div>
+      <div><dt>Video</dt><dd id="stream">--</dd></div>
+      <div><dt>Control loop</dt><dd id="loop">--</dd></div>
+    </dl>
+    <p class="sub" id="power">--</p>
+    <div class="power-btns">
+      <button class="btn btn-quiet" id="rebootBtn">Restart rover</button>
+      <button class="btn btn-danger" id="shutdownBtn">Shut down rover</button>
+    </div>
+  </section>
+
+  <!-- Alerts -->
+  <section class="card alerts" aria-labelledby="alertsTitle">
+    <div class="card-head"><h2 id="alertsTitle">Alerts</h2><span class="hint" id="tgState">Telegram</span></div>
+    <ul class="incidents" id="incidents"><li class="empty">No alerts yet.</li></ul>
+    <div class="alerts-foot">
+      <span class="sub" id="tgInfo"></span>
+      <button class="btn btn-quiet" id="tgTest">Send test message</button>
+    </div>
+  </section>
+
+  <section class="card sim" id="simCard" hidden aria-labelledby="simTitle">
+    <div class="card-head"><h2 id="simTitle">Simulation</h2><span class="hint">No hardware connected</span></div>
+    <div class="sim-btns">
+      <button class="btn" data-sim="fire" aria-pressed="false">Show a fire</button>
+      <button class="btn" data-sim="smoke" aria-pressed="false">Show smoke</button>
+      <button class="btn" data-sim="gas" aria-pressed="false">Raise smoke sensor</button>
+    </div>
+  </section>
+
+  <details class="card log">
+    <summary><h2>Activity log</h2><span class="hint" id="logCount"></span></summary>
+    <ol class="log-list" id="logs"></ol>
+  </details>
+</main>
+
+<div class="mobile-stop">
+  <button class="estop estop-wide" id="estopBtn2">Emergency stop</button>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<div class="powered" id="powered" hidden role="alertdialog" aria-labelledby="poweredTitle">
+  <div class="powered-card">
+    <h2 id="poweredTitle">Shutting down</h2>
+    <p id="poweredText"></p>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

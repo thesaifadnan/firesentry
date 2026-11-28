@@ -1,0 +1,11 @@
+.env
+data/
+models/
+benchmarks/
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+android/build/
+android/keystore.jks
+.DS_Store

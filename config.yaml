@@ -1,0 +1,123 @@
+# FireSentry V2 configuration.
+# Secrets (Telegram token/chat id, dashboard login) go in .env, never here.
+
+server:
+  host: "::"            # IPv6 + IPv4 (dual stack): pi.local resolves to IPv6 first; 0.0.0.0 cost ~0.3-0.8 s per request
+  port: 5002            # 5000 = legacy app, 5001 = diagnostics, 5002 = this
+
+arduino:
+  port: /dev/ttyUSB0
+  baud: 115200          # must match firmware V3
+  safety_cm: 10         # must match SAFETY_CM in the firmware (forward/reverse refused below this)
+  stale_after_s: 0.5    # telemetry older than this = stop autonomous motion
+
+camera:
+  device: 0             # /dev/video0
+  width: 1280           # ZEB LIVE PRO: MJPG up to 1920x1080 @30 (gives ~16 fps in dim light)
+  height: 720
+  fps: 30
+  fourcc: MJPG          # MJPG keeps USB bandwidth and decode CPU low
+  raw_mjpeg: true       # keep the camera's own JPEG bytes; decode only what is used
+  hfov_deg: 70          # horizontal field of view; the visual gyro turns image shift into degrees
+
+model:
+  # Folder produced by `yolo export ... format=ncnn`, or a .pt file (slow, testing only)
+  path: models/best_ncnn_model
+  imgsz: 512            # model input per tile
+  # 1280x720 is split into 2 overlapping 720x720 tiles, each run at imgsz. Measured on the Pi:
+  # a fire 110 px wide (phone screen ~1 m away) -> 0.00 on the whole frame, 0.61 with 2 tiles;
+  # 80 px -> 0.00 vs 0.33. Cost: 2 x 47 ms per frame. 1 = whole frame (faster, shorter range).
+  tiles: 2
+  conf_floor: 0.20      # fire detections below this are discarded before fusion
+  smoke_conf_floor: 0.45  # smoke is easily confused with shadows/reflections: ignore weak boxes
+  # Map your model's class names to the two roles. Matching is case-insensitive substring.
+  fire_names: [fire]    # old best.pt classes: {0: fire, 1: smoke}
+  smoke_names: [smoke]
+  threads: 3            # leave one core for everything else
+
+vision:
+  infer_max_fps: 5      # cap inference (2 tiles = ~95 ms alone, ~165 ms with the app busy); extra CPU goes to streaming and control
+  # Live video for the dashboard. The browser asks for the next frame only after showing the
+  # previous one, so the delay stays low on a slow hotspot: the frame rate drops instead.
+  # Measured through a phone hotspot (Pi -> phone -> laptop): ~1.6 Mbit/s, i.e. SD ~10 fps,
+  # HD ~4 fps. The dashboard drops to SD by itself when HD cannot keep up.
+  stream_profile: sd        # default (a phone hotspot carries ~1.6 Mbit/s); switchable from the dashboard
+  stream_profiles:
+    sd:   {width: 640,  quality: 62, fps: 15}
+    hd:   {width: 960,  quality: 75, fps: 15}
+    full: {width: 1280, quality: 90, fps: 20}   # camera JPEG passed through untouched
+  stale_after_s: 3.0    # no inference result for this long = vision fault
+
+fusion:
+  window: 8             # last N inference frames
+  window_max_age_s: 3.0
+  fire_conf_hit: 0.30
+  smoke_conf_hit: 0.50
+  # camera smoke is ignored (and hidden) unless the MQ-2 is above normal too
+  suspect_hits: 2       # hits in window -> SUSPICIOUS
+  confirm_hits: 5       # hits in window -> visually confirmed
+  confirm_mean_conf: 0.45
+  # Level 2 "Fire detected": fire seen continuously for fire_alert_after_s.
+  # Level 3 "Fire alarm": camera fire AND MQ-2 above normal, or MQ-2 very high on its own.
+  # Flicker (pixel change inside the fire box) is shown on the dashboard for information only.
+  gas_warmup_s: 60      # MQ-2 needs to heat up; baseline learned after this
+  gas_baseline_alpha: 0.01
+  gas_suspect_delta: 60
+  gas_warning_delta: 120   # also stops an APPROACH (standoff)
+  gas_critical_delta: 250
+  gas_sustain_s: 3.0
+  gas_rise_rate: 15     # ADC per second
+  clear_hold_s: 5.0     # level must stay low this long before it drops
+  fire_alert_after_s: 10  # fire seen continuously this long -> "Fire detected" alert (Telegram)
+  fire_gap_s: 3.0         # short gaps (missed frames, turning) do not restart the timer
+
+navigation:
+  # Autonomous behaviour (firesentry/navigator.py). Small-room values (2 m charging cable);
+  # for a big room try clear_cm 40, open_cm 70, explore_leg_s 6.
+  # --- exploring the room
+  clear_cm: 20          # stop driving forward when something is closer than this
+  open_cm: 35           # after an obstacle, turn until at least this much room is ahead
+  backup_rear_cm: 15    # back up only with at least this much room behind
+  backup_s: 0.6
+  explore_leg_s: 4.0    # drive this long, then change direction a little
+  legs_per_look: 3      # full 360 look-around after this many legs
+  veer_degrees: [20, 70]
+  # --- turning (no encoders): short pulses so the camera sees sharp frames between them;
+  #     the angle comes from the visual gyro, or time x turn_deg_per_s when the view is blank
+  turn_pulse_ms: 250
+  turn_pause_ms: 250
+  turn_deg_per_s: 90    # starting guess; learned from the gyro while running
+  look_degrees: 360
+  turn_timeout_s: 30
+  # --- going to a fire
+  track_min_conf: 0.30      # boxes weaker than this are not steered to
+  center_tolerance: 0.12    # fire centre within +-12% of the frame width = centred
+  track_turn_min_ms: 130    # centring turn pulse, longer when further off centre
+  track_turn_max_ms: 320
+  track_forward_s: 0.6      # forward pulse toward the fire
+  track_settle_s: 0.3       # stop after each pulse for a fresh detection
+  standoff_cm: 25           # stop this far from the fire (front ultrasonic)
+  arrive_box_frac: 0.55     # ...or when the fire box is this tall in the frame
+  track_timeout_s: 60
+  lost_s: 2.0               # fire unseen this long while driving to it -> turn back toward it
+  reacquire_degrees: 120
+  hold_lost_s: 8.0          # at the fire: unseen this long -> look for it again
+  # --- smoke sensor search (MQ-2 up, nothing visible)
+  gas_search_legs: 3
+  gas_leg_s: 1.5
+  gas_search_cooldown_s: 120
+  # --- stuck
+  stuck_retry_s: 20
+  stuck_max_retries: 3
+
+incidents:
+  open_level: 2         # 1 CHECKING (never alerts), 2 FIRE DETECTED, 3 FIRE ALARM
+  resolve_after_s: 60   # hazard must be NONE this long to close an incident
+  send_resolved: false  # do not send "all clear" to Telegram (still shown on the dashboard)
+  db_path: data/firesentry.db
+  snapshot_dir: data/snapshots
+
+telegram:
+  notify_min_level: 2   # only fire alerts (2 FIRE DETECTED, 3 FIRE ALARM) are sent
+  retry_max_s: 300
+  min_gap_s: 30         # at least 30 s between two Telegram messages (queued, never dropped)

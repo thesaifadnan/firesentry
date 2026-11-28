@@ -1,0 +1,77 @@
+:root {
+  --bg: #13232A; --panel: #1B2E36; --panel-2: #213843; --line: #2B444F;
+  --text: #E6EDEF; --muted: #8DA3AB; --amber: #F0A532; --amber-ink: #2A1A02; --red: #E5484D;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  background-image:
+    radial-gradient(circle at 50% 120%, rgba(240,165,50,.10), transparent 55%),
+    linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+  background-size: auto, 32px 32px, 32px 32px;
+}
+.shell { min-height: 100%; display: grid; place-items: center; padding: 24px 16px; }
+.panel {
+  width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 18px; padding: 32px 28px 24px;
+  box-shadow: 0 24px 60px -24px rgba(0,0,0,.55);
+  animation: rise .5s cubic-bezier(.2,.7,.2,1) both;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+.mark { margin-bottom: 18px; }
+h1 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -.01em; font-weight: 650; }
+.lede { margin: 6px 0 22px; color: var(--muted); font-size: 15px; }
+.form { display: grid; gap: 16px; }
+.field { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+input[name=username], input[type=password], input[name=password] {
+  width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+input:focus { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(240,165,50,.22); }
+.pw { position: relative; display: block; }
+.pw input { padding-right: 70px; }
+.reveal {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  font: inherit; font-size: 13px; color: var(--muted); background: none; border: 0;
+  padding: 6px 10px; border-radius: 7px; cursor: pointer;
+}
+.reveal:hover, .reveal:focus-visible { color: var(--text); background: var(--panel-2); outline: none; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; color: var(--muted); cursor: pointer; }
+.check input { margin: 3px 0 0; accent-color: var(--amber); width: 16px; height: 16px; }
+.submit {
+  margin-top: 4px; font: inherit; font-weight: 600; font-size: 16px; color: var(--amber-ink);
+  background: var(--amber); border: 0; border-radius: 10px; padding: 13px 16px; cursor: pointer;
+  position: relative; overflow: hidden; transition: filter .15s, transform .08s;
+}
+.submit:hover { filter: brightness(1.06); }
+.submit:active { transform: translateY(1px); }
+.submit:focus-visible { outline: 3px solid rgba(240,165,50,.45); outline-offset: 2px; }
+.submit.busy { pointer-events: none; }
+.submit.busy::after {
+  content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 40%;
+  background: var(--amber-ink); opacity: .45; animation: slide 1s ease-in-out infinite;
+}
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+.error {
+  margin: 0 0 16px; padding: 10px 12px; border-radius: 10px; font-size: 14px;
+  color: #FFD9DA; background: rgba(229,72,77,.14); border: 1px solid rgba(229,72,77,.4);
+  animation: nudge .3s ease-out;
+}
+@keyframes nudge { 30% { transform: translateX(-4px); } 60% { transform: translateX(3px); } }
+.hidden { display: none; }
+.app-dl {
+  display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px;
+  padding: 11px 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--text);
+  text-decoration: none; font-size: 15px; transition: border-color .15s, background .15s;
+}
+.app-dl:hover, .app-dl:focus-visible { border-color: var(--muted); background: var(--panel-2); outline: none; }
+.foot { margin: 22px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.foot code { font-size: 12px; color: var(--text); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

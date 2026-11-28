@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#13232A">
+<title>Sign in · FireSentry</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="stylesheet" href="/static/login.css">
+</head>
+<body>
+<main class="shell">
+  <section class="panel" aria-labelledby="title">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="44" height="44">
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="#1B2E36" stroke="#2B444F"/>
+        <path d="M32 13c4 12 15 18 15 31a15 15 0 0 1-30 0c0-8 4-13 8-17 1 6 3 9 6 10-2-10 0-17 1-24z" fill="#F0A532"/>
+        <path d="M32 37c2 5 7 7 7 13a7 7 0 0 1-14 0c0-4 2-7 4-9 0 3 2 4 3 5-1-4 0-7 0-9z" fill="#13232A"/>
+      </svg>
+    </div>
+    <h1 id="title">FireSentry</h1>
+    <p class="lede">Sign in to see the rover's camera and drive it.</p>
+
+    <p class="error {{error_class}}" role="alert">{{error}}</p>
+
+    <form method="post" class="form" autocomplete="on" novalidate>
+      <label class="field">
+        <span>Username</span>
+        <input name="username" value="{{username}}" autocomplete="username" autocapitalize="none"
+               spellcheck="false" required autofocus>
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <span class="pw">
+          <input name="password" type="password" autocomplete="current-password" required id="pw">
+          <button type="button" class="reveal" id="reveal" aria-controls="pw" aria-pressed="false">Show</button>
+        </span>
+      </label>
+      <label class="check">
+        <input type="checkbox" name="remember" checked>
+        <span>Keep me signed in on this device for 7 days</span>
+      </label>
+      <button class="submit" type="submit" id="submit">
+        <span class="submit-label">Sign in</span>
+      </button>
+    </form>
+    <a class="app-dl" id="appLink" href="/app" download="FireSentry.apk"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Download the Android app</span></a>
+    <p class="foot">The login is set in <code>.env</code> on the rover (DASHBOARD_USER, DASHBOARD_PASS).</p>
+  </section>
+</main>
+<script>
+  const pw = document.getElementById('pw'), rv = document.getElementById('reveal');
+  rv.addEventListener('click', () => {
+    const show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    rv.textContent = show ? 'Hide' : 'Show';
+    rv.setAttribute('aria-pressed', String(show));
+    pw.focus();
+  });
+  document.querySelector('form').addEventListener('submit', () => {
+    const b = document.getElementById('submit');
+    b.classList.add('busy'); b.querySelector('.submit-label').textContent = 'Signing in';
+  });
+  if (!document.querySelector('.error.hidden') && document.querySelector('[name=username]').value) pw.focus();
+  if (/; wv\)/.test(navigator.userAgent)) document.getElementById('appLink').remove();   // already in the app
+</script>
+</body>
+</html>
